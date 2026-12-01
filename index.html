@@ -22,6 +22,10 @@ main{max-width:640px;margin:0 auto;padding:12px}
 label{display:block;font-size:12px;color:#555;margin:8px 0 3px}
 input,select,textarea{width:100%;padding:10px;font-size:16px;border:1px solid #bbb;border-radius:8px;background:#fffdf0}
 .row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;height:46px;line-height:24px;text-align:left;color:#1a1a1a}
+input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
+input[type=date]::-webkit-calendar-picker-indicator{margin:0;padding:0}
+input:not([type=checkbox]),select{height:46px}
 .item{border:1px solid #ddd;border-radius:10px;padding:10px;margin-bottom:10px;background:#fafafa}
 .item .row{align-items:end}
 .chk{display:flex;align-items:center;gap:6px;font-size:14px;margin-top:8px}
@@ -87,7 +91,7 @@ td.n{text-align:right}td.c{text-align:center}
  <div class="card">
   <h2>Factura</h2>
   <div class="row">
-   <div><label>No.</label><input id="num" inputmode="numeric"></div>
+   <div style="flex:0 0 35%"><label>No.</label><input id="num" inputmode="numeric"></div>
    <div><label>Fecha</label><input id="fecha" type="date"></div>
   </div>
  </div>
