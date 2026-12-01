@@ -136,8 +136,8 @@ td.n{text-align:right}td.c{text-align:center}
 <div id="prev" class="hide">
  <div id="bar">
   <button class="s" id="bBack">← Volver</button>
-  <button class="p" id="bPrint">PDF / Imprimir</button>
-  <button class="s" id="bShare">Compartir</button>
+  <button class="p" id="bPrint">Guardar PDF</button>
+  <button class="s" id="bShare">Compartir PDF</button>
  </div>
  <div id="wrap"><div id="sheet"></div></div>
 </div>
@@ -268,14 +268,63 @@ $('bPrev').onclick=()=>{
   $('form').classList.add('hide');$('prev').classList.remove('hide');window.scrollTo(0,0);fit();
 };
 $('bBack').onclick=()=>{$('prev').classList.add('hide');$('form').classList.remove('hide')};
-$('bPrint').onclick=()=>{document.title='Factura '+$('num').value+' - '+($('cliente').value||'ASERTEC');window.print()};
+/* ---- PDF propio (una pagina carta, sin encabezados del navegador) ---- */
+async function sheetToJpeg(){
+  const sh=$('sheet'),W=800,H=sh.offsetHeight,K=2;
+  const wrap=document.createElement('div');wrap.setAttribute('xmlns','http://www.w3.org/1999/xhtml');
+  const st=document.createElement('style');st.textContent=[...document.querySelectorAll('style')].map(s=>s.textContent).join('\n').replace(/@media print\{[\s\S]*?\n\}\n/,'');
+  const cl=sh.cloneNode(true);cl.removeAttribute('style');
+  wrap.appendChild(st);wrap.appendChild(cl);
+  const xml=new XMLSerializer().serializeToString(wrap);
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><foreignObject x="0" y="0" width="${W}" height="${H}">${xml}</foreignObject></svg>`;
+  const img=new Image();
+  await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)});
+  const cv=document.createElement('canvas');cv.width=W*K;cv.height=H*K;
+  const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.scale(K,K);x.drawImage(img,0,0,W,H);
+  const b64=cv.toDataURL('image/jpeg',0.92).split(',')[1];
+  const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  return{jpg:u,pw:cv.width,ph:cv.height,W,H};
+}
+function buildPdf(o){
+  const enc=s=>Uint8Array.from(s,c=>c.charCodeAt(0));
+  const pageW=612,pageH=792,m=24,s=Math.min((pageW-2*m)/o.W,(pageH-2*m)/o.H),w=o.W*s,h=o.H*s,x=(pageW-w)/2,y=pageH-m-h;
+  const content=`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /Im0 Do Q`;
+  const parts=[],offs=[];let len=0;
+  const add=a=>{parts.push(a);len+=a.length};
+  add(enc('%PDF-1.4\n'));
+  const obj=(n,body,stream)=>{offs[n]=len;add(enc(`${n} 0 obj\n${body}`));if(stream){add(stream);add(enc('\nendstream'))}add(enc('\nendobj\n'))};
+  obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2,'<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  obj(3,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>`);
+  obj(4,`<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+  obj(5,`<< /Type /XObject /Subtype /Image /Width ${o.pw} /Height ${o.ph} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${o.jpg.length} >>\nstream\n`,o.jpg);
+  const xr=len;let t=`xref\n0 6\n0000000000 65535 f \n`;
+  for(let i=1;i<=5;i++)t+=String(offs[i]).padStart(10,'0')+' 00000 n \n';
+  t+=`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;add(enc(t));
+  return new Blob(parts,{type:'application/pdf'});
+}
+async function makePdfFile(){
+  const f=data();
+  $('sheet').innerHTML=sheetHTML(f);
+  const blob=buildPdf(await sheetToJpeg());
+  const nom=('Factura-'+f.num+(f.cliente?'-'+f.cliente:'')).replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-')+'.pdf';
+  return new File([blob],nom,{type:'application/pdf'});
+}
+$('bPrint').onclick=async()=>{
+  try{
+    const file=await makePdfFile();
+    const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;document.body.appendChild(a);a.click();a.remove();
+    toast('PDF generado: '+file.name);
+  }catch(e){toast('No se pudo crear el PDF, usando imprimir');window.print()}
+};
 $('bShare').onclick=async()=>{
   const f=data();
-  const txt=`ASERTEC - Factura No. ${f.num}\nFecha: ${fmtFecha(f.fecha)}\nCliente: ${f.cliente}\n`+f.items.filter(x=>x.d||x.p).map(x=>`${x.c} x ${x.d}  ${money((+x.c||0)*(+x.p||0))}`).join('\n')+`\nSub-Total: ${money(f.sub)}\nItbis: ${money(f.it)}\nTOTAL: ${money(f.tot)}\n\nPopular 845642305 / Reservas 9604220492\nYomar del Orbe`;
-  if(navigator.share){try{await navigator.share({title:'Factura '+f.num,text:txt})}catch{}}
-  else{await navigator.clipboard?.writeText(txt);toast('Texto copiado')}
-};
-window.addEventListener('resize',()=>{if(!$('prev').classList.contains('hide'))fit()});
+  try{
+    const file=await makePdfFile();
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Factura '+f.num,text:'Factura No. '+f.num+' - ASERTEC'});return}
+    const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();toast('Tu navegador no comparte archivos; se descargó el PDF');
+  }catch(e){if(e&&e.name==='AbortError')return;toast('No se pudo compartir el PDF')}
+};window.addEventListener('resize',()=>{if(!$('prev').classList.contains('hide'))fit()});
 renderClientes();renderHist();resetForm();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
 </script>
